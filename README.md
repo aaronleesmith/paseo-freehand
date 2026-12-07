@@ -14,7 +14,7 @@ Run [Microsoft Freehand](https://github.com/microsoft/FreeHand) in [Paseo](https
 
 4. In the new-chat model picker, select **Freehand → Default**. Freehand doesn't expose its model list over ACP, so Provider Settings can show **No models detected**. **Default** uses your Freehand model configuration.
 
-In **Provider Settings**, inspect Freehand to see whether the daemon can find its CLI and which version it reports. This runs `--version` only; it does not check credentials or create a chat.
+In **Provider Settings**, inspect Freehand to see whether the daemon can find its CLI and which version it reports. Paseo's version check runs `--version` when the launch command ends in `acp`. If a wrapper starts ACP internally, the check only reports whether the wrapper executable was found. The check does not contact the model provider or create a chat.
 
 If Paseo can't find the binary, run `command -v freehand` on the daemon host and use that path in the daemon's `config.json`. Run `paseo reload` after changing it.
 

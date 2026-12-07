@@ -19,8 +19,10 @@ export default function contribute(server: PluginServerContext) {
       installUrl: docsUrl,
       async inspect({ launch, signal }) {
         if (!launch?.resolved) return { status: "not_installed" };
+        // A wrapper can enter ACP internally without exposing the subcommand in its arguments.
+        if (launch.args.at(-1) !== "acp") return { status: "installed" };
         // Preserve launch overrides, but don't enter ACP or open a model session.
-        const args = launch.args.at(-1) === "acp" ? launch.args.slice(0, -1) : [];
+        const args = launch.args.slice(0, -1);
         const { stdout } = await execCommand(launch.command, [...args, "--version"], {
           env: launch.env,
           signal,
