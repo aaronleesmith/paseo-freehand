@@ -1,20 +1,20 @@
 # Freehand provider for Paseo
 
-Run [Microsoft Freehand](https://github.com/microsoft/FreeHand) as an agent in Paseo. Paseo starts `freehand acp` on the daemon host. Freehand owns model selection, credentials, and native session storage; Paseo shows the conversation and shell output and can stop and resume the agent.
+Run [Microsoft Freehand](https://github.com/microsoft/FreeHand) in [Paseo](https://paseo.sh). This plugin runs `freehand acp` on the Paseo daemon host. You can start a chat, watch shell output, stop a turn, and reopen a chat from Paseo. Freehand owns the model connection and stores the native session.
 
 ## Install
 
-1. Use Paseo 0.19.3 or later. On the same host, [install a Freehand build with ACP](https://github.com/microsoft/FreeHand/blob/main/docs/acp.md), configure its model connection, and check that `freehand acp --help` works.
-2. Enable plugins on the target daemon if they are off. Only install code you trust: Paseo server plugins run unsandboxed on the daemon host.
-3. Install this directory, then select **Freehand** in the new-agent composer:
+1. Use Paseo 0.19.3 or later. On the daemon host, [install Freehand with ACP support](https://github.com/microsoft/FreeHand/blob/main/docs/acp.md), configure its model connection, and verify that `freehand acp --help` works.
+2. Enable plugins on the target daemon. Only install code you trust: Paseo server plugins run unsandboxed on the daemon host.
+3. Install from GitHub:
 
    ```bash
-   paseo plugin install /absolute/path/to/paseo-freehand
+   paseo plugin install git:aaronleesmith/paseo-freehand
    ```
 
-   From a Paseo source checkout, use `npm run cli -- plugin install /absolute/path/to/paseo-freehand` to target that checkout's dev daemon instead of the packaged one. You can also install a Git URL after the repository is hosted.
+4. In the new-chat model picker, select **Freehand → Default**. Freehand doesn't expose its model list over ACP, so Provider Settings can show **No models detected**. **Default** uses your Freehand model configuration.
 
-If Paseo can't find the binary, add an absolute command override under `agents.providers` in the daemon's `config.json`, then run `paseo reload`:
+If Paseo can't find the binary, run `command -v freehand` on the daemon host and use that path in the daemon's `config.json`. Run `paseo reload` after changing it.
 
 ```json
 {
@@ -26,19 +26,22 @@ If Paseo can't find the binary, add an absolute command override under `agents.p
 }
 ```
 
-Put any Freehand CLI overrides before `acp`. Model and thinking selections are set in Freehand, not Paseo.
+Put any Freehand CLI options before `acp`.
 
 ## Limits
 
-- Freehand executes commands with the daemon user's access without asking Paseo for approval. Use trusted workspaces. Prompts and tool results go to the model connection you configured in Freehand.
-- Paseo can reopen Freehand agents it started. Freehand ACP can't list sessions or attach to a session already running in a terminal or Freehand's web interface, so those sessions don't appear in Paseo.
+- Freehand runs commands with the daemon user's access and doesn't ask Paseo for approval. Use trusted workspaces. Prompts and tool results go to the model service configured in Freehand.
+- Paseo can reopen Freehand chats it started. Freehand's ACP interface does not list sessions or attach to sessions already running in Freehand's terminal or web interface.
 
 ## Develop
+
+Use Node.js 22.18 or later to run the local checks. Paseo supplies the SDK at runtime and does not install the plugin's development dependencies.
 
 ```bash
 npm ci
 npm run typecheck
-paseo plugin reload freehand-provider
+npm test
+paseo plugin install "$PWD"
 ```
 
-Paseo supplies the SDK at runtime. You don't need to install Node dependencies to install this plugin into Paseo.
+After editing the plugin, run `paseo plugin reload freehand-provider`. From a Paseo source checkout, use `npm run cli -- plugin install /absolute/path/to/paseo-freehand` to target that checkout's dev daemon instead of the packaged daemon.
