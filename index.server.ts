@@ -1,7 +1,7 @@
 import { execCommand, type PluginServerContext } from "@getpaseo/plugin/server";
 import { runAcpProvider } from "@getpaseo/plugin/server/acp";
-import { connectFreehand } from "./connection.ts";
-import { defaultLaunch } from "./models.ts";
+import { connectFreehand } from "./server/connection.ts";
+import { defaultLaunch } from "./server/models.ts";
 
 const docsUrl = "https://github.com/microsoft/FreeHand/blob/main/docs/acp.md";
 
