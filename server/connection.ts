@@ -6,7 +6,8 @@ import type {
   ProviderLaunch,
   ProviderRegistration,
 } from "@getpaseo/plugin/server/provider";
-import { defaultModel, launchWithModel, readCatalog } from "./models.ts";
+import { draftEffortEnv, readEffort } from "../shared/effort.ts";
+import { defaultModel, launchWithSelection, readCatalog } from "./models.ts";
 
 type Open = Extract<ProviderInput, { type: "session.open" }>;
 
@@ -18,8 +19,8 @@ interface Route {
   model?: string;
 }
 
-// Freehand picks a model when the process starts, not through ACP session configuration.
-// Keep the standard adapter for default launches; give named new chats a launch of their own.
+// Freehand applies model and effort selections when starting the process.
+// New chats with explicit selections get their own launch.
 export async function connectFreehand(
   connect: ProviderRegistration["connect"],
   request: ProviderConnectRequest,
@@ -73,21 +74,23 @@ export async function connectFreehand(
   async function open(input: Open) {
     const { sessionId, requestId } = input;
     if (routes.has(sessionId)) throw new Error(`Session already exists: ${sessionId}`);
-    const { model: selection, ...config } = input.config;
+    const { model: selection, env: { [draftEffortEnv]: draftEffort, ...env }, ...config } = input.config;
     const model = !input.persistence && selection !== defaultModel ? selection : undefined;
+    const effort = !input.persistence ? readEffort(draftEffort) : undefined;
+    const dedicated = Boolean(model || effort);
     let route: Route | undefined;
     try {
-      const connection = model
-        ? connect({ ...request, launch: launchWithModel(launch, model) })
+      const connection = dedicated
+        ? connect({ ...request, launch: launchWithSelection(launch, model, effort) })
         : Promise.resolve(base);
-      route = { request: input, connection, dedicated: !!model, model };
+      route = { request: input, connection, dedicated, model };
       routes.set(sessionId, route);
       opening.set(requestId, route);
       const resolved = await connection;
       if (closePromise) return;
       if (route.dedicated) route.unsubscribe = resolved.onEvent(handle);
-      // The CLI has already picked the model for a new chat; session/load uses native settings.
-      await resolved.send({ ...input, config });
+      // The CLI has already applied the new-chat selections; session/load uses native settings.
+      await resolved.send({ ...input, config: { ...config, env } });
     } catch (error) {
       if (route) retire(route);
       publish({

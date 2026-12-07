@@ -36,6 +36,8 @@ Put any Freehand CLI options before `acp`.
 
 Model selection applies only to **new chats**. The plugin passes the selected model to Freehand at launch. Reopening a chat uses the model Freehand saved with it; to change models, start a new chat.
 
+The new-chat composer also offers **Thinking effort** for Freehand. **Default** uses the existing Freehand configuration, including a launch `--effort` flag. For other choices, Freehand adjusts the requested effort to the selected model's supported levels. Reopened chats keep their saved effort. Explicit choices require a launch command ending in `acp`.
+
 The plugin uses `freehand models` for on-demand discovery. This can contact your model provider, but never opens a chat. If model discovery fails or the launch command overrides `--api-base` or `--api-key-env`, the picker falls back to **Default**. You can configure the endpoint in Freehand itself to enable discovery, or supply an explicit comma-separated list in the Paseo daemon's `config.json`:
 
 ```json

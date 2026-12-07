@@ -33,7 +33,15 @@ async function setup(t, settings = {}) {
   const command = process.env.FREEHAND_BIN || execFileSync("which", ["freehand"], { encoding: "utf8" }).trim();
   assert.ok(path.isAbsolute(command), "FREEHAND_BIN must be an absolute path");
   let provider;
-  contribute({ registerProvider: (registration) => (provider = registration) });
+  let beforeOpen;
+  contribute({
+    registerProvider: (registration) => (provider = registration),
+    addHook(name, handler) {
+      assert.equal(name, "agent.open.before");
+      beforeOpen = handler;
+      return () => {};
+    },
+  });
 
   async function run(args, exercise) {
     const connection = await provider.connect({
@@ -53,7 +61,11 @@ async function setup(t, settings = {}) {
       await connection.close();
     }
   }
-  return { cwd, run, command };
+  async function draftEnv(effort, reason = "create") {
+    const request = { provider: "freehand", reason, env: {}, metadata: { "freehand.thinkingEffort": effort } };
+    return ((await beforeOpen?.({ request })) ?? request).env;
+  }
+  return { cwd, run, command, draftEnv };
 }
 
 async function waitFor(events, predicate) {
@@ -66,12 +78,12 @@ async function waitFor(events, predicate) {
   assert.fail(`Timed out waiting for a provider event. Received: ${JSON.stringify(events)}`);
 }
 
-function open(cwd, sessionId, mcpServers, persistence, model) {
+function open(cwd, sessionId, mcpServers, persistence, model, env = {}) {
   return {
     type: "session.open",
     requestId: `${sessionId}-open`,
     sessionId,
-    config: { cwd, env: {}, mcpServers, settings: {}, persist: true, model },
+    config: { cwd, env, mcpServers, settings: {}, persist: true, model },
     history: persistence ? "replay" : "skip",
     ...(persistence ? { persistence } : {}),
   };
@@ -207,8 +219,8 @@ test("Freehand rejects legacy SSE and collisions with global MCP names", { timeo
 });
 
 
-test("Paseo discovers and routes two model selections, and native chats keep their model on reload", { timeout: 20000 }, async (t) => {
-  const models = ["team/model-a", "model-b"];
+test("Paseo launches Freehand with selected models and thinking levels, and restores saved settings", { timeout: 20000 }, async (t) => {
+  const models = ["gpt-6-test-a", "team/model-b"];
   const requests = new Map();
   let modelLookups = 0;
   const url = await listenOnLoopback(t, async (req, res) => {
@@ -222,27 +234,28 @@ test("Paseo discovers and routes two model selections, and native chats keep the
     if (req.method !== "POST" || req.url !== "/v1/chat/completions") return json(res, 404, {});
     const body = JSON.parse(await text(req));
     const message = body.messages.findLast((entry) => entry.role === "user");
-    requests.set(message.content.trim().split("\n").at(-1), body.model);
+    requests.set(message.content.trim().split("\n").at(-1), [body.model, body.reasoning_effort]);
     return json(res, 200, {
       choices: [{ message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
       usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
     });
   });
-  const { cwd, run } = await setup(t, {
+  const { cwd, run, draftEnv } = await setup(t, {
     provider: "openai-chat",
     api_base: `${url}/v1`,
     api_key_env: "OFFLINE_MODEL_KEY",
     model: "configured-default",
   });
-  const handles = await run(["--model", "launch-default"], async (connection, events) => {
+  const handles = await run(["--model", "gpt-6-launch-default", "--effort", "high"], async (connection, events) => {
     await connection.send({ type: "catalog", requestId: "models" });
     const catalog = await waitFor(events, (event) => event.type === "catalog");
     assert.deepEqual(catalog.catalog.models.map(({ id, label }) => [id, label]), [
       ["default", "Default"], [models[0], "Team Model A"], [models[1], models[1]],
     ]);
-    await Promise.all(["default", ...models].map(async (model, i) => {
+    await Promise.all(["default", ...models, "default"].map(async (model, i) => {
       const id = `chat-${i}`;
-      const ready = await sendAndWaitForOpen(connection, events, open(cwd, id, {}, undefined, model));
+      const env = await draftEnv(["low", "medium", "default", "default"][i]);
+      const ready = await sendAndWaitForOpen(connection, events, open(cwd, id, {}, undefined, model, env));
       assert.equal(ready.type, "session.ready", JSON.stringify(ready));
       await prompt(connection, events, id, [{ type: "text", text: id }]);
     }));
@@ -251,10 +264,11 @@ test("Paseo discovers and routes two model selections, and native chats keep the
     return models.map((_, i) => events.find((event) =>
       event.type === "session.opened" && event.sessionId === `chat-${i + 1}`).persistence);
   });
-  await run(["--model", "different-launch-default"], async (connection, events) => {
+  await run(["--model", "different-launch-default", "--effort", "high"], async (connection, events) => {
     await Promise.all(handles.map(async (persistence, i) => {
       const id = `reopened-${i}`;
-      const ready = await sendAndWaitForOpen(connection, events, open(cwd, id, {}, persistence, models[1 - i]));
+      const env = await draftEnv("low", "resume");
+      const ready = await sendAndWaitForOpen(connection, events, open(cwd, id, {}, persistence, models[1 - i], env));
       assert.equal(ready.type, "session.ready", JSON.stringify(ready));
       await prompt(connection, events, id, [{ type: "text", text: id }]);
     }));
@@ -266,8 +280,9 @@ test("Paseo discovers and routes two model selections, and native chats keep the
   });
   assert.equal(modelLookups, 1);
   assert.deepEqual(requests, new Map([
-    ["chat-0", "launch-default"],
-    ["chat-1", models[0]], ["reopened-0", models[0]],
-    ["chat-2", models[1]], ["reopened-1", models[1]],
+    ["chat-0", ["gpt-6-launch-default", "low"]],
+    ["chat-1", [models[0], "medium"]], ["reopened-0", [models[0], "medium"]],
+    ["chat-2", [models[1], undefined]], ["reopened-1", [models[1], undefined]],
+    ["chat-3", ["gpt-6-launch-default", "high"]],
   ]));
 });
