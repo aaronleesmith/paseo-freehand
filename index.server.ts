@@ -1,6 +1,8 @@
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { execCommand, type PluginServerContext } from "@getpaseo/plugin/server";
 import { runAcpProvider } from "@getpaseo/plugin/server/acp";
 import type { ProviderConnection, ProviderEvent } from "@getpaseo/plugin/server/provider";
+
+const docsUrl = "https://github.com/microsoft/FreeHand/blob/main/docs/acp.md";
 
 const freehand = runAcpProvider({
   id: "freehand",
@@ -12,7 +14,25 @@ const freehand = runAcpProvider({
 export default function contribute(server: PluginServerContext) {
   server.registerProvider({
     ...freehand,
-    docsUrl: "https://github.com/microsoft/FreeHand/blob/main/docs/acp.md",
+    docsUrl,
+    installation: {
+      installUrl: docsUrl,
+      async inspect({ launch, signal }) {
+        if (!launch?.resolved) return { status: "not_installed" };
+        // Preserve launch overrides, but don't enter ACP or open a model session.
+        const args = launch.args.at(-1) === "acp" ? launch.args.slice(0, -1) : [];
+        const { stdout } = await execCommand(launch.command, [...args, "--version"], {
+          env: launch.env,
+          signal,
+          timeout: 5000,
+          maxBuffer: 8192,
+        }).catch(() => {
+          throw new Error("Could not read the Freehand CLI version. Run freehand --version on the daemon host.");
+        });
+        const version = /^freehand[ \t]+(\d[^\s]*)$/im.exec(stdout.trim())?.[1];
+        return version ? { status: "installed", version } : { status: "installed" };
+      },
+    },
     async connect(request) {
       return withEmptyCatalog(await freehand.connect(request));
     },

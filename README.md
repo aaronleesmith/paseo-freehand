@@ -14,6 +14,8 @@ Run [Microsoft Freehand](https://github.com/microsoft/FreeHand) in [Paseo](https
 
 4. In the new-chat model picker, select **Freehand → Default**. Freehand doesn't expose its model list over ACP, so Provider Settings can show **No models detected**. **Default** uses your Freehand model configuration.
 
+In **Provider Settings**, inspect Freehand to see whether the daemon can find its CLI and which version it reports. This runs `--version` only; it does not check credentials or create a chat.
+
 If Paseo can't find the binary, run `command -v freehand` on the daemon host and use that path in the daemon's `config.json`. Run `paseo reload` after changing it.
 
 ```json
@@ -27,6 +29,11 @@ If Paseo can't find the binary, run `command -v freehand` on the daemon host and
 ```
 
 Put any Freehand CLI options before `acp`.
+
+## Images and MCP
+
+- You can paste or attach PNG, JPEG, GIF, or WebP images (up to eight per prompt). The selected model must support vision. Freehand keeps the images in the native chat and can use them after reopening. Paseo's ACP adapter does not recreate image attachments when rebuilding a timeline from native history.
+- Paseo can pass stdio and Streamable HTTP MCP servers to new or reopened Freehand chats. Freehand calls them through its shell tool with `freehand mcp`. Legacy SSE is not supported, and a server supplied by Paseo must not reuse a name configured globally in Freehand. Use only trusted MCP servers.
 
 ## Limits
 
@@ -45,3 +52,5 @@ paseo plugin install "$PWD"
 ```
 
 After editing the plugin, run `paseo plugin reload freehand-provider`. From a Paseo source checkout, use `npm run cli -- plugin install /absolute/path/to/paseo-freehand` to target that checkout's dev daemon instead of the packaged daemon.
+
+To check images and MCP against an installed Freehand binary, run `npm run test:freehand` (tested with Freehand 0.1.3). Set `FREEHAND_BIN` to an absolute path to override the binary on `PATH`. The tests use a temporary Freehand home and workspace, a loopback model stub, and local MCP fixtures. They do not need credentials, call a real model, or test the Paseo UI.
