@@ -10,7 +10,7 @@ const fixture = fileURLToPath(new URL("./acp-fixture.mjs", import.meta.url));
 
 function registerProvider() {
   let provider;
-  contribute({ registerProvider: (registration) => (provider = registration) });
+  contribute({ registerProvider: (registration) => (provider = registration), addHook() {} });
   return provider;
 }
 

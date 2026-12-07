@@ -3,6 +3,7 @@ import { runAcpProvider } from "@getpaseo/plugin/server/acp";
 import { connectFreehand } from "./server/connection.ts";
 import { freehandInstallation } from "./server/installation.ts";
 import { defaultLaunch } from "./server/models.ts";
+import { draftEffortEnv, effortMetadataKey, readEffort } from "./shared/effort.ts";
 
 const docsUrl = "https://github.com/microsoft/FreeHand/blob/main/docs/acp.md";
 
@@ -31,5 +32,9 @@ export default function contribute(server: PluginServerContext) {
       return connectFreehand(freehand.connect, request, launch);
     },
   });
-  return () => {};
+  return server.addHook("agent.open.before", async ({ request }) => {
+    if (request.provider !== "freehand" || request.reason !== "create") return;
+    const effort = readEffort(request.metadata[effortMetadataKey]);
+    if (effort) return { ...request, env: { ...request.env, [draftEffortEnv]: effort } };
+  });
 }

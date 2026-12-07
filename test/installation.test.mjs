@@ -7,7 +7,7 @@ import contribute from "../index.server.ts";
 
 function installation() {
   let provider;
-  contribute({ registerProvider: (registration) => (provider = registration) });
+  contribute({ registerProvider: (registration) => (provider = registration), addHook() {} });
   return provider.installation;
 }
 

@@ -62,11 +62,14 @@ export async function readCatalog(launch: ProviderLaunch, signal: AbortSignal): 
   };
 }
 
-export function launchWithModel(launch: ProviderLaunch, model: string): ProviderLaunch {
-  if (!isModelId(model)) throw new Error("Invalid Freehand model ID");
+export function launchWithSelection(launch: ProviderLaunch, model?: string, effort?: string): ProviderLaunch {
+  if (model && !isModelId(model)) throw new Error("Invalid Freehand model ID");
   if (launch.args.at(-1) !== "acp") {
-    throw new Error("Freehand model selection requires a launch command ending in 'acp'");
+    throw new Error("Freehand model and thinking selection requires a launch command ending in 'acp'");
   }
-  // Argparse uses the last --model value; keep other launch overrides and the user's wrapper.
-  return { ...launch, args: [...launch.args.slice(0, -1), `--model=${model}`, "acp"] };
+  // Argparse uses the last value; keep other launch overrides and the user's wrapper.
+  const args = launch.args.slice(0, -1);
+  if (model) args.push(`--model=${model}`);
+  if (effort) args.push(`--effort=${effort}`);
+  return { ...launch, args: [...args, "acp"] };
 }
