@@ -16,6 +16,8 @@ Run [Microsoft Freehand](https://github.com/microsoft/FreeHand) in [Paseo](https
 
 In **Provider Settings**, inspect Freehand to see whether the daemon can find its CLI and which version it reports. Paseo's version check runs `--version` when the launch command ends in `acp`. If a wrapper starts ACP internally, the check only reports whether the wrapper executable was found. The check does not contact the model provider or create a chat.
 
+Paseo checks stable CLI versions against the public `freehand-ai` package on PyPI. When it finds a newer release, **Update** runs `freehand update` on the daemon host and displays its output. Freehand uses the installer that manages that CLI. Source checkouts are updated with Git.
+
 If Paseo can't find the binary, run `command -v freehand` on the daemon host and use that path in the daemon's `config.json`. Run `paseo reload` after changing it.
 
 ```json
