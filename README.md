@@ -12,7 +12,7 @@ Run [Microsoft Freehand](https://github.com/microsoft/FreeHand) in [Paseo](https
    paseo plugin install git:aaronleesmith/paseo-freehand
    ```
 
-4. In the new-chat model picker, select **Freehand → Default**. Freehand doesn't expose its model list over ACP, so Provider Settings can show **No models detected**. **Default** uses your Freehand model configuration.
+4. In the new-chat model picker, select **Freehand** and choose a model. **Default** uses your Freehand configuration, including any `--model` flag in the launch command.
 
 In **Provider Settings**, inspect Freehand to see whether the daemon can find its CLI and which version it reports. This runs `--version` only; it does not check credentials or create a chat.
 
@@ -29,6 +29,24 @@ If Paseo can't find the binary, run `command -v freehand` on the daemon host and
 ```
 
 Put any Freehand CLI options before `acp`.
+
+## Model picker
+
+Model selection applies only to **new chats**. The plugin passes the selected model to Freehand at launch. Reopening a chat uses the model Freehand saved with it; to change models, start a new chat.
+
+The plugin uses `freehand models` for on-demand discovery. This can contact your model provider, but never opens a chat. If model discovery fails or the launch command overrides `--api-base` or `--api-key-env`, the picker falls back to **Default**. You can configure the endpoint in Freehand itself to enable discovery, or supply an explicit comma-separated list in the Paseo daemon's `config.json`:
+
+```json
+{
+  "agents": {
+    "providers": {
+      "freehand": { "env": { "PASEO_FREEHAND_MODELS": "provider/model-a,model-b" } }
+    }
+  }
+}
+```
+
+An explicit list replaces discovery. Set it to `""` to keep only **Default** without requesting a model list. Run `paseo reload` after changing the daemon configuration. If you override the command, leave `acp` as the last argument so the plugin can apply the selection.
 
 ## Images and MCP
 
@@ -53,4 +71,4 @@ paseo plugin install "$PWD"
 
 After editing the plugin, run `paseo plugin reload freehand-provider`. From a Paseo source checkout, use `npm run cli -- plugin install /absolute/path/to/paseo-freehand` to target that checkout's dev daemon instead of the packaged daemon.
 
-To check images and MCP against an installed Freehand binary, run `npm run test:freehand` (tested with Freehand 0.1.3). Set `FREEHAND_BIN` to an absolute path to override the binary on `PATH`. The tests use a temporary Freehand home and workspace, a loopback model stub, and local MCP fixtures. They do not need credentials, call a real model, or test the Paseo UI.
+To check model picking, images, and MCP against an installed Freehand binary, run `npm run test:freehand` (tested with Freehand 0.1.3). Set `FREEHAND_BIN` to an absolute path to override the binary on `PATH`. The tests use a temporary Freehand home and workspace, a loopback model stub, and local MCP fixtures. They do not need credentials, call a real model, or test the Paseo UI.

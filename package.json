@@ -1,6 +1,6 @@
 {
   "name": "paseo-freehand",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Run Microsoft Freehand agents in Paseo over ACP.",
   "repository": {
@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@getpaseo/plugin": "0.19.3",
+    "@types/node": "^22.20.7",
     "typescript": "~5.9.3"
   }
 }

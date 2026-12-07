@@ -66,12 +66,12 @@ async function waitFor(events, predicate) {
   assert.fail(`Timed out waiting for a provider event. Received: ${JSON.stringify(events)}`);
 }
 
-function open(cwd, sessionId, mcpServers, persistence) {
+function open(cwd, sessionId, mcpServers, persistence, model) {
   return {
     type: "session.open",
     requestId: `${sessionId}-open`,
     sessionId,
-    config: { cwd, env: {}, mcpServers, settings: {}, persist: true },
+    config: { cwd, env: {}, mcpServers, settings: {}, persist: true, model },
     history: persistence ? "replay" : "skip",
     ...(persistence ? { persistence } : {}),
   };
@@ -89,15 +89,26 @@ async function prompt(connection, events, sessionId, content) {
     sessionId,
     prompt: { clientMessageId: `${sessionId}-message`, delivery: "auto", input: { type: "message", content } },
   });
-  const turn = await waitFor(events, (event) =>
+  const turn = await waitFor(events, (event) => event.sessionId === sessionId && (
     (event.type === "session.turn" && event.state !== "started") ||
-    (event.type === "session.prompt_result" && event.result.type === "failed"));
+    (event.type === "session.prompt_result" && event.result.type === "failed")));
   assert.equal(turn.state, "completed", JSON.stringify(turn));
 }
 
 function json(res, status, value) {
   res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(value));
+}
+
+async function listenOnLoopback(t, handler) {
+  const server = createServer(handler);
+  server.listen(0, "127.0.0.1");
+  t.after(() => new Promise((resolve) => {
+    server.close(resolve);
+    server.closeAllConnections();
+  }));
+  await once(server, "listening");
+  return `http://127.0.0.1:${server.address().port}`;
 }
 
 // This test uses a real Freehand binary, real MCP transports, and a loopback-only model stub.
@@ -107,7 +118,7 @@ test("Freehand receives images and injected MCP servers, and can load the chat w
   const httpCalls = [];
   const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
   const bash = ["stdio", "http"].map((name) => `${shellQuote(command)} mcp call ${name} echo '{}'`).join(" && ");
-  const server = createServer(async (req, res) => {
+  const url = await listenOnLoopback(t, async (req, res) => {
     try {
       if (req.method !== "POST") return json(res, 405, {});
       const message = JSON.parse(await text(req));
@@ -139,13 +150,6 @@ test("Freehand receives images and injected MCP servers, and can load the chat w
       json(res, 500, { error: String(error) });
     }
   });
-  server.listen(0, "127.0.0.1");
-  t.after(() => new Promise((resolve) => {
-    server.close(resolve);
-    server.closeAllConnections();
-  }));
-  await once(server, "listening");
-  const url = `http://127.0.0.1:${server.address().port}`;
   const args = ["--provider", "openai-chat", "--api-base", `${url}/v1`, "--api-key-env", "OFFLINE_MODEL_KEY", "--model", "offline-test"];
   const servers = (key) => ({
     stdio: { type: "stdio", command: process.execPath, args: [stdioFixture, "stdio"], env: { TEST_MCP_LABEL: `stdio-${key}` } },
@@ -200,4 +204,70 @@ test("Freehand rejects legacy SSE and collisions with global MCP names", { timeo
       assert.match(failure.error.message, /Invalid session or MCP configuration/);
     }
   });
+});
+
+
+test("Paseo discovers and routes two model selections, and native chats keep their model on reload", { timeout: 20000 }, async (t) => {
+  const models = ["team/model-a", "model-b"];
+  const requests = new Map();
+  let modelLookups = 0;
+  const url = await listenOnLoopback(t, async (req, res) => {
+    if (req.method === "GET" && req.url === "/v1/models") {
+      modelLookups++;
+      return json(res, 200, { models: [
+        { slug: models[0], display_name: "Team Model A" },
+        { slug: models[1] },
+      ] });
+    }
+    if (req.method !== "POST" || req.url !== "/v1/chat/completions") return json(res, 404, {});
+    const body = JSON.parse(await text(req));
+    const message = body.messages.findLast((entry) => entry.role === "user");
+    requests.set(message.content.trim().split("\n").at(-1), body.model);
+    return json(res, 200, {
+      choices: [{ message: { role: "assistant", content: "OK" }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
+    });
+  });
+  const { cwd, run } = await setup(t, {
+    provider: "openai-chat",
+    api_base: `${url}/v1`,
+    api_key_env: "OFFLINE_MODEL_KEY",
+    model: "configured-default",
+  });
+  const handles = await run(["--model", "launch-default"], async (connection, events) => {
+    await connection.send({ type: "catalog", requestId: "models" });
+    const catalog = await waitFor(events, (event) => event.type === "catalog");
+    assert.deepEqual(catalog.catalog.models.map(({ id, label }) => [id, label]), [
+      ["default", "Default"], [models[0], "Team Model A"], [models[1], models[1]],
+    ]);
+    await Promise.all(["default", ...models].map(async (model, i) => {
+      const id = `chat-${i}`;
+      const ready = await sendAndWaitForOpen(connection, events, open(cwd, id, {}, undefined, model));
+      assert.equal(ready.type, "session.ready", JSON.stringify(ready));
+      await prompt(connection, events, id, [{ type: "text", text: id }]);
+    }));
+    await connection.send({ type: "session.close", requestId: "close-named-chat", sessionId: "chat-1" });
+    await waitFor(events, (event) => event.type === "request.completed" && event.requestId === "close-named-chat");
+    return models.map((_, i) => events.find((event) =>
+      event.type === "session.opened" && event.sessionId === `chat-${i + 1}`).persistence);
+  });
+  await run(["--model", "different-launch-default"], async (connection, events) => {
+    await Promise.all(handles.map(async (persistence, i) => {
+      const id = `reopened-${i}`;
+      const ready = await sendAndWaitForOpen(connection, events, open(cwd, id, {}, persistence, models[1 - i]));
+      assert.equal(ready.type, "session.ready", JSON.stringify(ready));
+      await prompt(connection, events, id, [{ type: "text", text: id }]);
+    }));
+  });
+  await run(["--api-base", `${url}/v1`], async (connection, events) => {
+    await connection.send({ type: "catalog", requestId: "override" });
+    const catalog = await waitFor(events, (event) => event.type === "catalog");
+    assert.deepEqual(catalog.catalog.models.map(({ id }) => id), ["default"]);
+  });
+  assert.equal(modelLookups, 1);
+  assert.deepEqual(requests, new Map([
+    ["chat-0", "launch-default"],
+    ["chat-1", models[0]], ["reopened-0", models[0]],
+    ["chat-2", models[1]], ["reopened-1", models[1]],
+  ]));
 });
