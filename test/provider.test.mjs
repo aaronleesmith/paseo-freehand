@@ -29,7 +29,7 @@ test(
         launch: {
           command: process.execPath,
           args: [fixture],
-          env: { FREEHAND_TEST_SESSIONS: sessions },
+          env: { FREEHAND_TEST_SESSIONS: sessions, PASEO_FREEHAND_MODELS: "team/model-a, model-b, team/model-a" },
         },
       });
       try {
@@ -42,9 +42,18 @@ test(
         });
         await connection.send({ type: "catalog", requestId: "global" });
         await connection.send({ type: "catalog", requestId: "workspace", cwd });
+        const catalog = {
+          defaultModel: "default",
+          models: [
+            { id: "default", label: "Default", isDefault: true },
+            { id: "team/model-a", label: "team/model-a" },
+            { id: "model-b", label: "model-b" },
+          ],
+          modes: [],
+        };
         assert.deepEqual(events, [
-          { type: "catalog", requestId: "global", catalog: { models: [], modes: [] } },
-          { type: "catalog", requestId: "workspace", catalog: { models: [], modes: [] } },
+          { type: "catalog", requestId: "global", catalog },
+          { type: "catalog", requestId: "workspace", catalog },
         ]);
         assert.equal(await readFile(sessions, "utf8"), "");
 
@@ -52,7 +61,7 @@ test(
           type: "session.open",
           requestId: "open",
           sessionId: "paseo-session",
-          config: { cwd, env: {}, mcpServers: {}, settings: {}, persist: true },
+          config: { cwd, env: {}, mcpServers: {}, settings: {}, persist: true, model: "default" },
           history: "skip",
         });
         assert.deepEqual(await ready.promise, {
