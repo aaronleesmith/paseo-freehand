@@ -31,7 +31,7 @@ Put any Freehand CLI options before `acp`.
 ## Limits
 
 - Freehand runs commands with the daemon user's access and doesn't ask Paseo for approval. Use trusted workspaces. Prompts and tool results go to the model service configured in Freehand.
-- Paseo can reopen Freehand chats it started. Freehand's ACP interface does not list sessions or attach to sessions already running in Freehand's terminal or web interface.
+- Chats started in Freehand cannot be imported into Paseo.
 
 ## Develop
 
