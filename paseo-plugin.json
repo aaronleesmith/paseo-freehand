@@ -1,6 +1,11 @@
 {
   "id": "freehand-provider",
   "name": "Freehand Provider",
-  "description": "Run Microsoft Freehand agents in Paseo over ACP.",
+  "description": "Run Microsoft Freehand in Paseo with model and thinking effort selection for new chats.",
+  "media": [
+    "assets/model-picker.png",
+    "assets/thinking-effort.png",
+    "assets/provider-settings.png"
+  ],
   "requirements": { "paseo": ">=0.19.3" }
 }

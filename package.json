@@ -1,13 +1,24 @@
 {
   "name": "paseo-freehand",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
-  "description": "Run Microsoft Freehand agents in Paseo over ACP.",
+  "description": "Run Microsoft Freehand in Paseo with model and thinking effort selection for new chats.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aaronleesmith/paseo-freehand.git"
   },
   "type": "module",
+  "files": [
+    "OVERVIEW.md",
+    "paseo-plugin.json",
+    "index.client.tsx",
+    "index.server.ts",
+    "server/",
+    "shared/",
+    "assets/",
+    "test/",
+    "tsconfig.json"
+  ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test test/provider.test.mjs test/installation.test.mjs",
