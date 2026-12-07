@@ -1,0 +1,6 @@
+{
+  "id": "freehand-provider",
+  "name": "Freehand Provider",
+  "description": "Run Microsoft Freehand agents in Paseo over ACP.",
+  "requirements": { "paseo": ">=0.19.3" }
+}
